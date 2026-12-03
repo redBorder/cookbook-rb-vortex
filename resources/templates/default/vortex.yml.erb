@@ -162,3 +162,23 @@ path.logs: /var/log/redborder-vortex
 #
 # Where to find custom plugins
 # path.plugins: []
+#
+# ------------ Redis State Backend Settings --------------
+# - HA clusters: discovers active master via Sentinel (port 26380 -> master on 26379)
+# - Single-node (no Sentinel): falls back automatically to redis.url (port 26379)
+<%
+  require 'json'
+  hosts = Array(@redis_hosts).map { |h| h.to_s.strip }.reject(&:empty?)
+  hosts = ['redis.service'] if hosts.empty?
+  redis_pw = @redis_password.to_s
+-%>
+redis.sentinel.nodes:
+<% hosts.each do |host| -%>
+<%   formatted_host = host.include?(':') && !host.start_with?('[') ? "[#{host}]" : host -%>
+  - <%= ::JSON.generate("redis://#{formatted_host}:#{@redis_sentinel_port}") %>
+<% end -%>
+redis.sentinel.master: <%= ::JSON.generate(@redis_sentinel_master.to_s) %>
+redis.url: <%= ::JSON.generate("redis://redis.service:#{@redis_port}") %>
+<% unless redis_pw.empty? -%>
+redis.password: <%= ::JSON.generate(redis_pw) %>
+<% end -%>

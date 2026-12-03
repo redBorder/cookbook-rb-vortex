@@ -35,6 +35,8 @@ action :add do
     is_manager = is_manager?
     redis_hosts = new_resource.redis_hosts
     redis_port = new_resource.redis_port
+    redis_sentinel_port = new_resource.redis_sentinel_port
+    redis_sentinel_master = new_resource.redis_sentinel_master
     redis_secrets = new_resource.redis_secrets
     redis_password = redis_secrets['pass'] unless redis_secrets.empty?
     s3_malware_secrets = new_resource.s3_malware_secrets
@@ -140,11 +142,16 @@ action :add do
       source 'vortex.yml.erb'
       owner user
       group group
-      mode '0644'
+      mode '0640'
       ignore_failure true
       cookbook 'rb-vortex'
-      variables(user: user)
-      notifies :reload, 'service[redborder-vortex]', :delayed unless node['redborder']['leader_configuring']
+      variables(user: user,
+                redis_hosts: redis_hosts,
+                redis_port: redis_port,
+                redis_sentinel_port: redis_sentinel_port,
+                redis_sentinel_master: redis_sentinel_master,
+                redis_password: redis_password)
+      notifies :restart, 'service[redborder-vortex]', :delayed unless node['redborder']['leader_configuring']
     end
 
     link "#{vortex_dir}/config.yml" do
@@ -268,10 +275,7 @@ action :add do
         mode '0644'
         ignore_failure true
         cookbook 'rb-vortex'
-        variables(vault_incidents_priority_filter: vault_incidents_priority_filter,
-                  redis_hosts: redis_hosts,
-                  redis_port: redis_port,
-                  redis_password: redis_password)
+        variables(vault_incidents_priority_filter: vault_incidents_priority_filter)
         notifies :reload, 'service[redborder-vortex]', :delayed unless node['redborder']['leader_configuring']
       end
 
@@ -1081,10 +1085,7 @@ action :add do
         mode '0644'
         ignore_failure true
         cookbook 'rb-vortex'
-        variables(intrusion_incidents_priority_filter: intrusion_incidents_priority_filter,
-                  redis_hosts: redis_hosts,
-                  redis_port: redis_port,
-                  redis_password: redis_password)
+        variables(intrusion_incidents_priority_filter: intrusion_incidents_priority_filter)
         notifies :reload, 'service[redborder-vortex]', :delayed unless node['redborder']['leader_configuring']
       end
 
@@ -1438,10 +1439,7 @@ action :add do
         ignore_failure true
         cookbook 'rb-vortex'
         variables(malware_score_threshold: malware_score_threshold,
-                  malware_incidents_priority: malware_incidents_priority,
-                  redis_hosts: redis_hosts,
-                  redis_port: redis_port,
-                  redis_password: redis_password)
+                  malware_incidents_priority: malware_incidents_priority)
         notifies :reload, 'service[redborder-vortex]', :delayed unless node['redborder']['leader_configuring']
       end
 

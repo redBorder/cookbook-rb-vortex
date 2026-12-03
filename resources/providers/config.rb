@@ -148,6 +148,7 @@ action :add do
       ignore_failure true
       cookbook 'rb-vortex'
       variables(user: user,
+                is_manager: is_manager,
                 redis_hosts: redis_hosts,
                 redis_port: redis_port,
                 redis_sentinel_port: redis_sentinel_port,

@@ -42,6 +42,7 @@ action :add do
     s3_malware_secrets = new_resource.s3_malware_secrets
     clamscan_enabled = new_resource.clamscan_enabled
     cdomain = new_resource.cdomain
+    s3_port = new_resource.s3_port
 
     memcached_servers = node.dig('redborder', 'memcached', 'hosts') || []
 
@@ -1307,7 +1308,8 @@ action :add do
           variables(apikey: node['redborder']['manager']['loaders']['virustotal_api_key'],
                     access_key_id: s3_malware_secrets['s3_malware_access_key_id'],
                     secret_access_key: s3_malware_secrets['s3_malware_secret_key_id'],
-                    cdomain: cdomain)
+                    cdomain: cdomain,
+                    s3_port: s3_port)
           notifies :reload, 'service[redborder-vortex]', :delayed unless node['redborder']['leader_configuring']
         end
       elsif ::File.exist?("#{pipelines_dir}/malware/10_virustotal.conf")
@@ -1330,7 +1332,8 @@ action :add do
           variables(apikey: node['redborder']['loaders']['metadefender_api_key'],
                     access_key_id: s3_malware_secrets['s3_malware_access_key_id'],
                     secret_access_key: s3_malware_secrets['s3_malware_secret_key_id'],
-                    cdomain: cdomain)
+                    cdomain: cdomain,
+                    s3_port: s3_port)
           notifies :reload, 'service[redborder-vortex]', :delayed unless node['redborder']['leader_configuring']
         end
       elsif ::File.exist?("#{pipelines_dir}/malware/20_metadefender.conf")
@@ -1350,7 +1353,8 @@ action :add do
           cookbook 'rb-vortex'
           variables(access_key_id: s3_malware_secrets['s3_malware_access_key_id'],
                     secret_access_key: s3_malware_secrets['s3_malware_secret_key_id'],
-                    cdomain: cdomain)
+                    cdomain: cdomain,
+                    s3_port: s3_port)
           notifies :reload, 'service[redborder-vortex]', :delayed unless node['redborder']['leader_configuring']
         end
       elsif ::File.exist?("#{pipelines_dir}/malware/30_clamscan.conf")
@@ -1370,7 +1374,8 @@ action :add do
         cookbook 'rb-vortex'
         variables(access_key_id: s3_malware_secrets['s3_malware_access_key_id'],
                   secret_access_key: s3_malware_secrets['s3_malware_secret_key_id'],
-                  cdomain: cdomain)
+                  cdomain: cdomain,
+                  s3_port: s3_port)
         notifies :reload, 'service[redborder-vortex]', :delayed unless node['redborder']['leader_configuring']
       end
 

@@ -13,9 +13,6 @@ filter {
       incidents_priority_filter => <%= @malware_incidents_priority %>
       source => "Malware"
       malware_score_threshold => <%= @malware_score_threshold %>
-      redis_hosts => <%= @redis_hosts %>
-      redis_port => <%= @redis_port %>
-      redis_password => "<%= @redis_password %>"
     }
   }
 }

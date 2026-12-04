@@ -11,7 +11,7 @@
 [license-shield]: https://img.shields.io/badge/license-AGPLv3-blue.svg
 [license-url]: https://github.com/redBorder/cookbook-vortex/blob/HEAD/LICENSE
 
-This is the cookbook for vortex integration in redborder.
+This is the cookbook for vortex integration in redborder
 
 With this cookbook, redborder platform create needed pipelines that allow normalize, enrich and modify events collected into the platform and indexed later.
 

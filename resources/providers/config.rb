@@ -37,8 +37,6 @@ action :add do
     redis_port = new_resource.redis_port
     redis_sentinel_port = new_resource.redis_sentinel_port
     redis_sentinel_master = new_resource.redis_sentinel_master
-    redis_secrets = new_resource.redis_secrets
-    redis_password = redis_secrets['pass'] unless redis_secrets.empty?
     s3_malware_secrets = new_resource.s3_malware_secrets
     clamscan_enabled = new_resource.clamscan_enabled
     cdomain = new_resource.cdomain
@@ -88,12 +86,11 @@ action :add do
       only_if 'getent group virusgroup'
     end
 
-    begin
-      vortex_hash_item = data_bag_item('passwords', 'vault')
-    rescue
-      vortex_hash_item = { hash_key: node['redborder']['rsyslog']['hash_key'],
-                           hash_function: node['redborder']['rsyslog']['hash_function'] }
-    end
+    hash_function = begin
+                      data_bag_item('passwords', 'vault')['hash_function']
+                    rescue
+                      nil
+                    end || node.dig('redborder', 'rsyslog', 'hash_function') || 'SHA256'
 
     begin
       monitors_dg = data_bag_item('rBglobal', 'monitors')
@@ -110,7 +107,7 @@ action :add do
     unless db_redborder_secrets.to_hash.empty?
       database_name = db_redborder_secrets['database']
       username = db_redborder_secrets['username']
-      password = db_redborder_secrets['pass']
+      password = OpenBao.ref('db_redborder', 'pass')
       port = db_redborder_secrets['port']
       host = db_redborder_secrets['hostname']
     end
@@ -140,39 +137,47 @@ action :add do
       end
     end
 
-    template "#{vortex_dir}/vortex.yml" do
-      source 'vortex.yml.erb'
-      owner user
-      group group
-      mode '0640'
-      ignore_failure true
-      cookbook 'rb-vortex'
-      variables(user: user,
-                is_manager: is_manager,
-                redis_hosts: redis_hosts,
-                redis_port: redis_port,
-                redis_sentinel_port: redis_sentinel_port,
-                redis_sentinel_master: redis_sentinel_master,
-                redis_password: redis_password)
-      notifies :restart, 'service[redborder-vortex]', :delayed unless node['redborder']['leader_configuring']
-    end
+    # vortex.yml and config.yml (read only at startup) hold the Redis and PostgreSQL passwords on managers
+    yml_vars = {
+      'vortex.yml' => { user: user, is_manager: is_manager, redis_hosts: redis_hosts, redis_port: redis_port,
+                        redis_sentinel_port: redis_sentinel_port, redis_sentinel_master: redis_sentinel_master },
+      'config.yml' => { vortex_dir: vortex_dir, is_manager: is_manager, redis_port: redis_port,
+                        db: db_redborder_secrets.to_hash.except('pass') },
+    }
+    yml_vars.each do |file, vars|
+      if is_manager
+        openbao_secret_file "redborder-vortex-#{file}" do
+          source "#{file}.erb"
+          cookbook 'rb-vortex'
+          variables vars.merge(redis_password_json: OpenBao.expr('redis', '.Data.data.pass | toJSON'),
+                               db_password_json: OpenBao.expr('db_redborder', '.Data.data.pass | toJSON'))
+          destination "/run/rb-secrets/redborder-vortex/#{file}"
+          owner 'root'
+          group group
+          mode '0640'
+          unit 'redborder-vortex'
+        end
 
-    link "#{vortex_dir}/config.yml" do
-      action :delete
-      only_if { ::File.symlink?("#{vortex_dir}/config.yml") }
-    end
+        link "#{vortex_dir}/#{file}" do
+          to "/run/rb-secrets/redborder-vortex/#{file}"
+          notifies :restart, 'service[redborder-vortex]', :delayed unless node['redborder']['leader_configuring']
+        end
+      else
+        link "#{vortex_dir}/#{file}" do
+          action :delete
+          only_if { ::File.symlink?("#{vortex_dir}/#{file}") }
+        end
 
-    # Daemon config (settings dir, Redis, PostgreSQL): read only at startup
-    template "#{vortex_dir}/config.yml" do
-      source 'config.yml.erb'
-      owner 'root'
-      group group
-      mode '0640'
-      sensitive true
-      cookbook 'rb-vortex'
-      variables(vortex_dir: vortex_dir, is_manager: is_manager, redis_port: redis_port,
-                redis_password: redis_password, db: db_redborder_secrets.to_hash)
-      notifies :restart, 'service[redborder-vortex]', :delayed unless node['redborder']['leader_configuring']
+        template "#{vortex_dir}/#{file}" do
+          source "#{file}.erb"
+          owner 'root'
+          group group
+          mode '0640'
+          cookbook 'rb-vortex'
+          variables vars
+          notifies :restart, 'service[redborder-vortex]', :delayed unless node['redborder']['leader_configuring']
+        end
+      end
     end
 
     template "#{vortex_dir}/pipelines.yml" do
@@ -208,14 +213,19 @@ action :add do
         notifies :reload, 'service[redborder-vortex]', :delayed unless node['redborder']['leader_configuring']
       end
 
-      template "#{pipelines_dir}/vault/01_generic.conf" do
+      openbao_secret_file 'redborder-vortex-vault-generic' do
         source 'vault_generic.conf.erb'
-        owner user
-        group group
-        mode '0644'
-        ignore_failure true
         cookbook 'rb-vortex'
-        variables(hash_key: vortex_hash_item[:hash_key], hash_function: vortex_hash_item[:hash_function])
+        variables(hash_key: OpenBao.ref('vault', 'hash_key'), hash_function: hash_function)
+        destination '/run/rb-secrets/redborder-vortex/vault-generic.conf'
+        owner 'root'
+        group group
+        mode '0640'
+        unit 'redborder-vortex'
+      end
+
+      link "#{pipelines_dir}/vault/01_generic.conf" do
+        to '/run/rb-secrets/redborder-vortex/vault-generic.conf'
         notifies :reload, 'service[redborder-vortex]', :delayed unless node['redborder']['leader_configuring']
       end
 
@@ -895,16 +905,20 @@ action :add do
 
     # Rbwindow pipelines
     if is_manager
-      template "#{pipelines_dir}/rbwindow/00_input.conf" do
+      openbao_secret_file 'redborder-vortex-rbwindow-input' do
         source 'rbwindow_00_input.conf.erb'
-        owner user
-        group group
-        mode '0644'
-        ignore_failure true
         cookbook 'rb-vortex'
-        retries 2
         variables(memcached_server: memcached_server, database_name: database_name, host: host,
                   password: password, user: username, port: port)
+        destination '/run/rb-secrets/redborder-vortex/rbwindow-input.conf'
+        owner 'root'
+        group group
+        mode '0640'
+        unit 'redborder-vortex'
+      end
+
+      link "#{pipelines_dir}/rbwindow/00_input.conf" do
+        to '/run/rb-secrets/redborder-vortex/rbwindow-input.conf'
         notifies :reload, 'service[redborder-vortex]', :delayed unless node['redborder']['leader_configuring']
       end
 
@@ -1299,23 +1313,37 @@ action :add do
       # Virus Total
       if node['redborder']['manager']['loaders'] && node['redborder']['manager']['loaders']['virustotal_api_key'] &&
          !node['redborder']['manager']['loaders']['virustotal_api_key'].empty?
-        template "#{pipelines_dir}/malware/10_virustotal.conf" do
+        openbao_secret_file 'redborder-vortex-malware-virustotal' do
           source 'malware_10_virustotal.conf.erb'
-          owner user
-          group group
-          mode '0644'
-          ignore_failure true
           cookbook 'rb-vortex'
           variables(apikey: node['redborder']['manager']['loaders']['virustotal_api_key'],
                     access_key_id: s3_malware_secrets['s3_malware_access_key_id'],
                     secret_access_key: s3_malware_secrets['s3_malware_secret_key_id'],
                     cdomain: cdomain,
                     s3_port: s3_port)
+          destination '/run/rb-secrets/redborder-vortex/malware-virustotal.conf'
+          owner 'root'
+          group group
+          mode '0640'
+          unit 'redborder-vortex'
+        end
+
+        link "#{pipelines_dir}/malware/10_virustotal.conf" do
+          to '/run/rb-secrets/redborder-vortex/malware-virustotal.conf'
           notifies :reload, 'service[redborder-vortex]', :delayed unless node['redborder']['leader_configuring']
         end
-      elsif ::File.exist?("#{pipelines_dir}/malware/10_virustotal.conf")
-        file "#{pipelines_dir}/malware/10_virustotal.conf" do
+      else
+        openbao_secret_file 'redborder-vortex-malware-virustotal' do
+          source 'malware_10_virustotal.conf.erb'
+          cookbook 'rb-vortex'
+          destination '/run/rb-secrets/redborder-vortex/malware-virustotal.conf'
+          unit 'redborder-vortex'
+          action :remove
+        end
+
+        link "#{pipelines_dir}/malware/10_virustotal.conf" do
           action :delete
+          only_if { ::File.symlink?("#{pipelines_dir}/malware/10_virustotal.conf") }
         end
       end
 
@@ -1323,60 +1351,93 @@ action :add do
       if node['redborder']['loaders'] && node['redborder']['loaders']['metadefender_api_key'] &&
          !node['redborder']['loaders']['metadefender_api_key'].empty? && !s3_malware_secrets['s3_malware_access_key_id'].nil? &&
          !s3_malware_secrets['s3_malware_access_key_id'].empty? && !s3_malware_secrets['s3_malware_secret_key_id'].nil? && !s3_malware_secrets['s3_malware_secret_key_id'].empty?
-        template "#{pipelines_dir}/malware/20_metadefender.conf" do
+        openbao_secret_file 'redborder-vortex-malware-metadefender' do
           source 'malware_20_metadefender.conf.erb'
-          owner user
-          group group
-          mode '0644'
-          ignore_failure true
           cookbook 'rb-vortex'
           variables(apikey: node['redborder']['loaders']['metadefender_api_key'],
                     access_key_id: s3_malware_secrets['s3_malware_access_key_id'],
                     secret_access_key: s3_malware_secrets['s3_malware_secret_key_id'],
                     cdomain: cdomain,
                     s3_port: s3_port)
+          destination '/run/rb-secrets/redborder-vortex/malware-metadefender.conf'
+          owner 'root'
+          group group
+          mode '0640'
+          unit 'redborder-vortex'
+        end
+
+        link "#{pipelines_dir}/malware/20_metadefender.conf" do
+          to '/run/rb-secrets/redborder-vortex/malware-metadefender.conf'
           notifies :reload, 'service[redborder-vortex]', :delayed unless node['redborder']['leader_configuring']
         end
-      elsif ::File.exist?("#{pipelines_dir}/malware/20_metadefender.conf")
-        file "#{pipelines_dir}/malware/20_metadefender.conf" do
+      else
+        openbao_secret_file 'redborder-vortex-malware-metadefender' do
+          source 'malware_20_metadefender.conf.erb'
+          cookbook 'rb-vortex'
+          destination '/run/rb-secrets/redborder-vortex/malware-metadefender.conf'
+          unit 'redborder-vortex'
+          action :remove
+        end
+
+        link "#{pipelines_dir}/malware/20_metadefender.conf" do
           action :delete
+          only_if { ::File.symlink?("#{pipelines_dir}/malware/20_metadefender.conf") }
         end
       end
 
       # Clamscan
       if clamscan_enabled
-        template "#{pipelines_dir}/malware/30_clamscan.conf" do
+        openbao_secret_file 'redborder-vortex-malware-clamscan' do
           source 'malware_30_clamscan.conf.erb'
-          owner user
-          group group
-          mode '0644'
-          ignore_failure true
           cookbook 'rb-vortex'
           variables(access_key_id: s3_malware_secrets['s3_malware_access_key_id'],
                     secret_access_key: s3_malware_secrets['s3_malware_secret_key_id'],
                     cdomain: cdomain,
                     s3_port: s3_port)
+          destination '/run/rb-secrets/redborder-vortex/malware-clamscan.conf'
+          owner 'root'
+          group group
+          mode '0640'
+          unit 'redborder-vortex'
+        end
+
+        link "#{pipelines_dir}/malware/30_clamscan.conf" do
+          to '/run/rb-secrets/redborder-vortex/malware-clamscan.conf'
           notifies :reload, 'service[redborder-vortex]', :delayed unless node['redborder']['leader_configuring']
         end
-      elsif ::File.exist?("#{pipelines_dir}/malware/30_clamscan.conf")
-        file "#{pipelines_dir}/malware/30_clamscan.conf" do
+      else
+        openbao_secret_file 'redborder-vortex-malware-clamscan' do
+          source 'malware_30_clamscan.conf.erb'
+          cookbook 'rb-vortex'
+          destination '/run/rb-secrets/redborder-vortex/malware-clamscan.conf'
+          unit 'redborder-vortex'
+          action :remove
+        end
+
+        link "#{pipelines_dir}/malware/30_clamscan.conf" do
           action :delete
+          only_if { ::File.symlink?("#{pipelines_dir}/malware/30_clamscan.conf") }
           notifies :reload, 'service[redborder-vortex]', :delayed unless node['redborder']['leader_configuring']
         end
       end
 
       # Yara
-      template "#{pipelines_dir}/malware/40_yara.conf" do
+      openbao_secret_file 'redborder-vortex-malware-yara' do
         source 'malware_40_yara.conf.erb'
-        owner user
-        group group
-        mode '0644'
-        ignore_failure true
         cookbook 'rb-vortex'
         variables(access_key_id: s3_malware_secrets['s3_malware_access_key_id'],
                   secret_access_key: s3_malware_secrets['s3_malware_secret_key_id'],
                   cdomain: cdomain,
                   s3_port: s3_port)
+        destination '/run/rb-secrets/redborder-vortex/malware-yara.conf'
+        owner 'root'
+        group group
+        mode '0640'
+        unit 'redborder-vortex'
+      end
+
+      link "#{pipelines_dir}/malware/40_yara.conf" do
+        to '/run/rb-secrets/redborder-vortex/malware-yara.conf'
         notifies :reload, 'service[redborder-vortex]', :delayed unless node['redborder']['leader_configuring']
       end
 

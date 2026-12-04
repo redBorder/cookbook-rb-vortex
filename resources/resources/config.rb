@@ -11,6 +11,7 @@ attribute :group, kind_of: String, default: 'redborder-vortex'
 attribute :vortex_dir, kind_of: String, default: '/etc/redborder-vortex'
 attribute :pipelines_dir, kind_of: String, default: '/etc/redborder-vortex/pipelines'
 attribute :cdomain, kind_of: String, default: 'redborder.cluster'
+attribute :s3_port, kind_of: Integer, default: 8333
 attribute :ipaddress_sync, kind_of: String, default: '127.0.0.1'
 attribute :managers_all, kind_of: Array, default: []
 attribute :flow_nodes, kind_of: Array, default: []
@@ -38,6 +39,8 @@ attribute :flow_nodes_without_proxy, kind_of: Array, default: []
 attribute :flow_nodes_with_proxy, kind_of: Array, default: []
 attribute :redis_hosts, kind_of: Array, default: []
 attribute :redis_port, kind_of: Integer, default: 26379
+attribute :redis_sentinel_port, kind_of: Integer, default: 26380
+attribute :redis_sentinel_master, kind_of: String, default: 'mymaster'
 attribute :redis_secrets, kind_of: Hash, default: {}
 attribute :s3_malware_secrets, kind_of: Hash, default: {}
 attribute :clamscan_enabled, kind_of: [TrueClass, FalseClass], default: false

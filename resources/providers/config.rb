@@ -35,13 +35,16 @@ action :add do
     is_manager = is_manager?
     redis_hosts = new_resource.redis_hosts
     redis_port = new_resource.redis_port
+    redis_sentinel_port = new_resource.redis_sentinel_port
+    redis_sentinel_master = new_resource.redis_sentinel_master
     redis_secrets = new_resource.redis_secrets
     redis_password = redis_secrets['pass'] unless redis_secrets.empty?
     s3_malware_secrets = new_resource.s3_malware_secrets
     clamscan_enabled = new_resource.clamscan_enabled
     cdomain = new_resource.cdomain
+    s3_port = new_resource.s3_port
 
-    memcached_servers = node['redborder']['memcached']['hosts']
+    memcached_servers = node.dig('redborder', 'memcached', 'hosts') || []
 
     begin
       sensors_file = [ "#{vortex_dir}/sensors_data.yml", '/etc/redborder-vortex/sensors_data.yml' ].find { |f| ::File.exist?(f) }
@@ -63,6 +66,7 @@ action :add do
 
     dnf_package 'redborder-vortex' do
       action :upgrade
+      notifies :restart, 'service[redborder-vortex]', :delayed unless node['redborder']['leader_configuring']
     end
 
     execute 'create_group' do
@@ -140,16 +144,35 @@ action :add do
       source 'vortex.yml.erb'
       owner user
       group group
-      mode '0644'
+      mode '0640'
       ignore_failure true
       cookbook 'rb-vortex'
-      variables(user: user)
-      notifies :reload, 'service[redborder-vortex]', :delayed unless node['redborder']['leader_configuring']
+      variables(user: user,
+                is_manager: is_manager,
+                redis_hosts: redis_hosts,
+                redis_port: redis_port,
+                redis_sentinel_port: redis_sentinel_port,
+                redis_sentinel_master: redis_sentinel_master,
+                redis_password: redis_password)
+      notifies :restart, 'service[redborder-vortex]', :delayed unless node['redborder']['leader_configuring']
     end
 
     link "#{vortex_dir}/config.yml" do
-      to "#{vortex_dir}/vortex.yml"
-      link_type :symbolic
+      action :delete
+      only_if { ::File.symlink?("#{vortex_dir}/config.yml") }
+    end
+
+    # Daemon config (settings dir, Redis, PostgreSQL): read only at startup
+    template "#{vortex_dir}/config.yml" do
+      source 'config.yml.erb'
+      owner 'root'
+      group group
+      mode '0640'
+      sensitive true
+      cookbook 'rb-vortex'
+      variables(vortex_dir: vortex_dir, is_manager: is_manager, redis_port: redis_port,
+                redis_password: redis_password, db: db_redborder_secrets.to_hash)
+      notifies :restart, 'service[redborder-vortex]', :delayed unless node['redborder']['leader_configuring']
     end
 
     template "#{vortex_dir}/pipelines.yml" do
@@ -268,10 +291,7 @@ action :add do
         mode '0644'
         ignore_failure true
         cookbook 'rb-vortex'
-        variables(vault_incidents_priority_filter: vault_incidents_priority_filter,
-                  redis_hosts: redis_hosts,
-                  redis_port: redis_port,
-                  redis_password: redis_password)
+        variables(vault_incidents_priority_filter: vault_incidents_priority_filter)
         notifies :reload, 'service[redborder-vortex]', :delayed unless node['redborder']['leader_configuring']
       end
 
@@ -1081,10 +1101,7 @@ action :add do
         mode '0644'
         ignore_failure true
         cookbook 'rb-vortex'
-        variables(intrusion_incidents_priority_filter: intrusion_incidents_priority_filter,
-                  redis_hosts: redis_hosts,
-                  redis_port: redis_port,
-                  redis_password: redis_password)
+        variables(intrusion_incidents_priority_filter: intrusion_incidents_priority_filter)
         notifies :reload, 'service[redborder-vortex]', :delayed unless node['redborder']['leader_configuring']
       end
 
@@ -1210,6 +1227,7 @@ action :add do
         command "usermod -aG malware #{user}"
         only_if 'getent group malware'
         not_if "id -nG #{user} | grep -qw malware"
+        notifies :restart, 'service[redborder-vortex]', :delayed unless node['redborder']['leader_configuring']
       end
 
       directory '/usr/share/redborder-vortex' do
@@ -1225,6 +1243,12 @@ action :add do
         mode '0755'
         action :create
         only_if 'getent passwd webui'
+      end
+
+      execute 'move_yara_rules_from_logstash_path' do
+        command 'mv /usr/share/logstash/yara_rules/rules.yara /usr/share/redborder-vortex/yara_rules/rules.yara'
+        only_if { ::File.exist?('/usr/share/logstash/yara_rules/rules.yara') && ::Dir.exist?('/usr/share/redborder-vortex/yara_rules') }
+        not_if { ::File.exist?('/usr/share/redborder-vortex/yara_rules/rules.yara') }
       end
 
       file '/var/log/redborder-vortex/vortex-malware-sincedb.log' do
@@ -1285,7 +1309,8 @@ action :add do
           variables(apikey: node['redborder']['manager']['loaders']['virustotal_api_key'],
                     access_key_id: s3_malware_secrets['s3_malware_access_key_id'],
                     secret_access_key: s3_malware_secrets['s3_malware_secret_key_id'],
-                    cdomain: cdomain)
+                    cdomain: cdomain,
+                    s3_port: s3_port)
           notifies :reload, 'service[redborder-vortex]', :delayed unless node['redborder']['leader_configuring']
         end
       elsif ::File.exist?("#{pipelines_dir}/malware/10_virustotal.conf")
@@ -1308,7 +1333,8 @@ action :add do
           variables(apikey: node['redborder']['loaders']['metadefender_api_key'],
                     access_key_id: s3_malware_secrets['s3_malware_access_key_id'],
                     secret_access_key: s3_malware_secrets['s3_malware_secret_key_id'],
-                    cdomain: cdomain)
+                    cdomain: cdomain,
+                    s3_port: s3_port)
           notifies :reload, 'service[redborder-vortex]', :delayed unless node['redborder']['leader_configuring']
         end
       elsif ::File.exist?("#{pipelines_dir}/malware/20_metadefender.conf")
@@ -1328,7 +1354,8 @@ action :add do
           cookbook 'rb-vortex'
           variables(access_key_id: s3_malware_secrets['s3_malware_access_key_id'],
                     secret_access_key: s3_malware_secrets['s3_malware_secret_key_id'],
-                    cdomain: cdomain)
+                    cdomain: cdomain,
+                    s3_port: s3_port)
           notifies :reload, 'service[redborder-vortex]', :delayed unless node['redborder']['leader_configuring']
         end
       elsif ::File.exist?("#{pipelines_dir}/malware/30_clamscan.conf")
@@ -1348,7 +1375,8 @@ action :add do
         cookbook 'rb-vortex'
         variables(access_key_id: s3_malware_secrets['s3_malware_access_key_id'],
                   secret_access_key: s3_malware_secrets['s3_malware_secret_key_id'],
-                  cdomain: cdomain)
+                  cdomain: cdomain,
+                  s3_port: s3_port)
         notifies :reload, 'service[redborder-vortex]', :delayed unless node['redborder']['leader_configuring']
       end
 
@@ -1438,10 +1466,7 @@ action :add do
         ignore_failure true
         cookbook 'rb-vortex'
         variables(malware_score_threshold: malware_score_threshold,
-                  malware_incidents_priority: malware_incidents_priority,
-                  redis_hosts: redis_hosts,
-                  redis_port: redis_port,
-                  redis_password: redis_password)
+                  malware_incidents_priority: malware_incidents_priority)
         notifies :reload, 'service[redborder-vortex]', :delayed unless node['redborder']['leader_configuring']
       end
 

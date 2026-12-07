@@ -41,6 +41,5 @@ attribute :redis_hosts, kind_of: Array, default: []
 attribute :redis_port, kind_of: Integer, default: 26379
 attribute :redis_sentinel_port, kind_of: Integer, default: 26380
 attribute :redis_sentinel_master, kind_of: String, default: 'mymaster'
-attribute :redis_secrets, kind_of: Hash, default: {}
 attribute :s3_malware_secrets, kind_of: Hash, default: {}
 attribute :clamscan_enabled, kind_of: [TrueClass, FalseClass], default: false

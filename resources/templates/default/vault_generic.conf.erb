@@ -7,7 +7,7 @@ filter {
   }
 
   fingerprint {
-    key => <%= @hash_key %>
+    key => "<%= @hash_key %>"
     source => "raw-message"
     method => <%= @hash_function.upcase %>
   }

@@ -10,9 +10,7 @@ plugins.dir: "/usr/share/redborder-vortex/plugins"
 
 # Redis L2 State Backend & Distributed Lock
 redis.url: "redis://redis.service:<%= @redis_port %>"
-<% if @redis_password %>
-redis.password: <%= @redis_password.to_s.to_json %>
-<% end %>
+redis.password: <%= @redis_password_json %>
 <% unless @db.empty? %>
 
 # PostgreSQL Metadata Sync (sensors, access points, scrambles)
@@ -20,6 +18,6 @@ postgres.host: "<%= @db['hostname'] %>"
 postgres.port: <%= @db['port'] %>
 postgres.database: "<%= @db['database'] %>"
 postgres.user: <%= @db['username'].to_s.to_json %>
-postgres.password: <%= @db['pass'].to_s.to_json %>
+postgres.password: <%= @db_password_json %>
 <% end %>
 <% end %>

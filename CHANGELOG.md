@@ -1,5 +1,13 @@
-cookbook-vortex CHANGELOG
-=========================
+cookbook-rb-vortex CHANGELOG
+===============
+
+## 2.0.0
+
+  - Miguel Negrón
+    - [edc3e8c] Merge pull request #4 from redBorder/improvement/#27292_remove_consul
+  - manegron
+    - [edc3e8c] Merge pull request #4 from redBorder/improvement/#27292_remove_consul
+    - [daf4c1f] Remove consul dependencies
 
 ## 1.0.0
 

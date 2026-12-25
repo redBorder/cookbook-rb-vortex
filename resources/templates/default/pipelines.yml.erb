@@ -83,6 +83,11 @@
   path.config: "/etc/redborder-vortex/pipelines/ips"
   pipeline.workers: 1
   <% end %>
+  <% if @pipelines.include?("mailgw-pipeline") %>
+- pipeline.id: mailgw-pipeline
+  path.config: "/etc/redborder-vortex/pipelines/mailgw"
+  pipeline.workers: 1
+  <% end %>
   <% end %>
   <% if @is_manager or @is_proxy %>
   <% if @pipelines.include?("bulkstats-pipeline") %>

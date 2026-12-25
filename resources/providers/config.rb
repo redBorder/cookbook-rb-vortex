@@ -126,7 +126,7 @@ action :add do
 
     pipelines = []
     if is_manager
-      pipelines = %w(netflow vault scanner nmsp location mobility meraki apstate radius rbwindow bulkstats redfish monitor intrusion druid-metrics malware ips trap)
+      pipelines = %w(netflow vault scanner nmsp location mobility meraki apstate radius rbwindow bulkstats redfish monitor intrusion druid-metrics malware ips trap mailgw)
     elsif is_proxy
       pipelines = %w(bulkstats redfish)
     end
@@ -1471,6 +1471,42 @@ action :add do
       end
 
       template "#{pipelines_dir}/ips/99_output.conf" do
+        source 'output_kafka_namespace.conf.erb'
+        owner user
+        group group
+        mode '0644'
+        ignore_failure true
+        cookbook 'rb-vortex'
+        variables(output_namespace_topic: 'rb_malware_post',
+                  namespaces: namespaces)
+        notifies :reload, 'service[redborder-vortex]', :delayed unless node['redborder']['leader_configuring']
+      end
+    end
+
+    # Mail gateway pipeline
+    if is_manager
+      template "#{pipelines_dir}/mailgw/00_input.conf" do
+        source 'input_kafka.conf.erb'
+        owner user
+        group group
+        mode '0644'
+        ignore_failure true
+        cookbook 'rb-vortex'
+        variables(topics: ['rb_mail'])
+        notifies :reload, 'service[redborder-vortex]', :delayed unless node['redborder']['leader_configuring']
+      end
+
+      template "#{pipelines_dir}/mailgw/10_mailgw.conf" do
+        source 'mailgw_10_mailgw.conf.erb'
+        owner user
+        group group
+        mode '0644'
+        ignore_failure true
+        cookbook 'rb-vortex'
+        notifies :reload, 'service[redborder-vortex]', :delayed unless node['redborder']['leader_configuring']
+      end
+
+      template "#{pipelines_dir}/mailgw/99_output.conf" do
         source 'output_kafka_namespace.conf.erb'
         owner user
         group group

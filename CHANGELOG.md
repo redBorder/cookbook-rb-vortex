@@ -1,6 +1,14 @@
 cookbook-rb-vortex CHANGELOG
 ===============
 
+## 2.1.0
+
+  - Miguel Negrón
+    - [d2f1670] Merge pull request #6 from redBorder/feature/mailgw_pipeline
+  - manegron
+    - [d2f1670] Merge pull request #6 from redBorder/feature/mailgw_pipeline
+    - [c40be4e] Add the mailgw pipeline
+
 ## 2.0.0
 
   - Miguel Negrón

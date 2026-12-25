@@ -1,0 +1,11 @@
+filter {
+  # Events of the mail gateways (redborder-mailgateway, topic rb_mail): the file and url
+  # events get the reputation of Aerospike, the mail events keep malware.mailQuarantine
+  python {
+    module => "mailgw"
+    function => "mailgw_filter"
+  }
+  mutate {
+    remove_field => ["@timestamp"]
+  }
+}

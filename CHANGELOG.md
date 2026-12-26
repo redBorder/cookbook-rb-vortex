@@ -1,6 +1,14 @@
 cookbook-rb-vortex CHANGELOG
 ===============
 
+## 2.3.0
+
+  - Miguel Negrón
+    - [63c88f1] Merge pull request #8 from redBorder/feature/threat_intelligence_detections
+  - manegron
+    - [63c88f1] Merge pull request #8 from redBorder/feature/threat_intelligence_detections
+    - [3e7f3ab] Add the threat intelligence detections pipeline
+
 ## 2.2.0
 
   - Miguel Negrón

@@ -1,6 +1,11 @@
 cookbook-rb-vortex CHANGELOG
 ===============
 
+## 2.3.1
+
+  - Miguel Negrón
+    - [faf8275] Merge pull request #9 from redBorder/bugfix/ti_discarded_events
+
 ## 2.3.0
 
   - Miguel Negrón

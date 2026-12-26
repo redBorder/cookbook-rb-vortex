@@ -1,7 +1,9 @@
 output {
 <% if @ti_pipeline %>
-  # Malicious events of the threat intelligence: detections (ti pipeline)
-  if [ti_category] == "malicious" {
+  # Malicious events of the threat intelligence: detections (ti pipeline).
+  # Not the discarded ones (sensors blocked by the license, flows without a
+  # sensor): they go to the _discard topics and open no detection or incident
+  if [ti_category] == "malicious" and [discard] != "true" {
     pipeline {
       send_to => ["ti"]
     }

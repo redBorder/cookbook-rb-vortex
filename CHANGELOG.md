@@ -1,6 +1,11 @@
 cookbook-rb-vortex CHANGELOG
 ===============
 
+## 2.2.0
+
+  - Miguel Negrón
+    - [157aa1e] Merge pull request #7 from redBorder/feature/mail_quarantine_incidents
+
 ## 2.1.0
 
   - Miguel Negrón

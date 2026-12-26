@@ -30,6 +30,8 @@ action :add do
     vault_incidents_priority_filter = new_resource.vault_incidents_priority_filter
     malware_score_threshold = new_resource.malware_score_threshold
     malware_incidents_priority = new_resource.malware_incidents_priority
+    mail_incidents = new_resource.mail_incidents
+    mail_incidents_priority = new_resource.mail_incidents_priority
     reputation_managers = new_resource.reputation_managers
     is_proxy = is_proxy?
     is_manager = is_manager?
@@ -1504,6 +1506,25 @@ action :add do
         ignore_failure true
         cookbook 'rb-vortex'
         notifies :reload, 'service[redborder-vortex]', :delayed unless node['redborder']['leader_configuring']
+      end
+
+      # One incident per group of quarantined mails (same mail, sender, file or url)
+      if mail_incidents
+        template "#{pipelines_dir}/mailgw/98_incident_enrichment.conf" do
+          source 'mailgw_98_incident_enrichment.conf.erb'
+          owner user
+          group group
+          mode '0644'
+          ignore_failure true
+          cookbook 'rb-vortex'
+          variables(mail_incidents_priority: mail_incidents_priority)
+          notifies :reload, 'service[redborder-vortex]', :delayed unless node['redborder']['leader_configuring']
+        end
+      else
+        file "#{pipelines_dir}/mailgw/98_incident_enrichment.conf" do
+          action :delete
+          notifies :reload, 'service[redborder-vortex]', :delayed unless node['redborder']['leader_configuring']
+        end
       end
 
       template "#{pipelines_dir}/mailgw/99_output.conf" do

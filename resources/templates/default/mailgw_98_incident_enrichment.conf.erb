@@ -1,0 +1,27 @@
+filter {
+  # Incidents of the quarantined mails. Only the file and url events reach this
+  # point (mailgw_filter drops the mail ones) and all of them carry the action
+  # of their mail. The mails of a group (same mail, sender, attachment or url
+  # while one of them has been seen in the last 24 hours) share the incident
+  if [action] == "QUARANTINE" and ![incident_uuid] {
+    incident_enrichment {
+      incident_fields => ["email_id", "email_sender", "hash", "url"]
+      source => "Malware"
+      incident_priority => "<%= @mail_incidents_priority %>"
+      name_template => "Quarantined mail from %{email_sender}"
+      cache_expiration => 86400
+      field_scores => {
+        "email_id" => 100
+        "email_sender" => 100
+        "hash" => 100
+        "url" => 100
+      }
+      field_map => {
+        "email_id" => "mail_id"
+        "email_sender" => "mail_sender"
+        "hash" => "mail_hash"
+        "url" => "mail_url"
+      }
+    }
+  }
+}

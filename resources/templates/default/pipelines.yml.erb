@@ -88,6 +88,11 @@
   path.config: "/etc/redborder-vortex/pipelines/mailgw"
   pipeline.workers: 1
   <% end %>
+  <% if @pipelines.include?("ti-pipeline") %>
+- pipeline.id: ti-pipeline
+  path.config: "/etc/redborder-vortex/pipelines/ti"
+  pipeline.workers: 1
+  <% end %>
   <% end %>
   <% if @is_manager or @is_proxy %>
   <% if @pipelines.include?("bulkstats-pipeline") %>

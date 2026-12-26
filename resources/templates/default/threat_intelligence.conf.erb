@@ -1,0 +1,46 @@
+<%#
+  Threat intelligence of the sensors that have a policy (webui: Threat
+  Intelligence policies, applied in Sensors, which writes the ti_policy_*
+  attributes of their nodes). The webui keeps the indicators of each policy in
+  memcached (rbti:<policy>:<type>:<c|m>:<value>). The malicious events go also
+  to the ti pipeline (99_output), which makes one detection per indicator.
+%>
+<%
+  valid_nodes = Array(@nodes).select do |node|
+    redborder = node['redborder']
+    node['rbname'] && redborder.respond_to?(:[]) &&
+      redborder['ti_policy_id'] && redborder['ti_policy_id'].to_s != '0' &&
+      redborder['ti_policy_name']
+  end
+%>
+<% if valid_nodes.any? %>
+filter {
+  threat_intelligence {
+    memcached_servers => <%= Array(@memcached_servers).to_s %>
+    datasource => "<%= @datasource %>"
+
+    sensors_policies => {
+<% valid_nodes.each do |node| %>
+<%   redborder = node['redborder'] %>
+      "<%= node['rbname'] %>" => {
+        "id" => <%= redborder['ti_policy_id'].to_i %>
+        "name" => "<%= redborder['ti_policy_name'].to_s.gsub('"', '') %>"
+<%   %w(ip sha1 sha2 url domain).each do |type| %>
+        "threshold_<%= type %>" => <%= redborder["ti_policy_threshold_#{type}"].to_i %>
+<%   end %>
+        "incidents" => <%= [true, 'true', 1, '1'].include?(redborder['ti_policy_incidents']) %>
+        "incident_priority" => "<%= redborder['ti_policy_incident_priority'].to_s.empty? ? 'high' : redborder['ti_policy_incident_priority'] %>"
+      }
+<% end %>
+    }
+
+    indicators_mapping => {
+<% @indicators_mapping.each do |field, type| %>
+      "<%= field %>" => "<%= type %>"
+<% end %>
+    }
+  }
+}
+<% else %>
+# No threat intelligence policies found.
+<% end %>

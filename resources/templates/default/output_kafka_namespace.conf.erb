@@ -1,4 +1,12 @@
 output {
+<% if @ti_pipeline %>
+  # Malicious events of the threat intelligence: detections (ti pipeline)
+  if [ti_category] == "malicious" {
+    pipeline {
+      send_to => ["ti"]
+    }
+  }
+<% end %>
 <% if @output_topics %>
   <% @output_topics.each do |output_topic| %>
     if [discard] and [discard] == "true" {

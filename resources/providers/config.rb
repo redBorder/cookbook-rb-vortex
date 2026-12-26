@@ -17,6 +17,7 @@ action :add do
     redfish_nodes = new_resource.redfish_nodes
     trap_nodes = new_resource.trap_nodes
     vault_nodes = new_resource.vault_nodes
+    gateway_nodes = new_resource.gateway_nodes
     scanner_nodes = new_resource.scanner_nodes
     ips_nodes = new_resource.ips_nodes
     mobility_nodes = new_resource.mobility_nodes
@@ -25,6 +26,8 @@ action :add do
     memcached_server = new_resource.memcached_server
     mac_vendors = new_resource.mac_vendors
     vortex_pipelines = new_resource.vortex_pipelines || []
+    # Malicious events of the threat intelligence go to the ti pipeline
+    ti_pipeline = vortex_pipelines.include?('ti-pipeline')
     split_intrusion_vortex = new_resource.split_intrusion_vortex
     intrusion_incidents_priority_filter = new_resource.intrusion_incidents_priority_filter
     vault_incidents_priority_filter = new_resource.vault_incidents_priority_filter
@@ -128,7 +131,7 @@ action :add do
 
     pipelines = []
     if is_manager
-      pipelines = %w(netflow vault scanner nmsp location mobility meraki apstate radius rbwindow bulkstats redfish monitor intrusion druid-metrics malware ips trap mailgw)
+      pipelines = %w(netflow vault scanner nmsp location mobility meraki apstate radius rbwindow bulkstats redfish monitor intrusion druid-metrics malware ips trap mailgw ti)
     elsif is_proxy
       pipelines = %w(bulkstats redfish)
     end
@@ -309,13 +312,14 @@ action :add do
       end
 
       template "#{pipelines_dir}/vault/10_threat_intelligence.conf" do
-        source 'vault_threat_intelligence.conf.erb'
+        source 'threat_intelligence.conf.erb'
         owner user
         group group
         mode '0644'
         ignore_failure true
         cookbook 'rb-vortex'
-        variables(memcached_servers: memcached_servers, vault_nodes: vault_nodes)
+        variables(memcached_servers: memcached_servers, nodes: vault_nodes, datasource: 'rb_vault',
+                  indicators_mapping: { 'source' => 'ip', 'target' => 'ip', 'fromhost_ip' => 'ip', 'traffic_lan_ip' => 'ip', 'traffic_wan_ip' => 'ip', 'intrusion_source' => 'ip', 'intrusion_target' => 'ip' })
         notifies :reload, 'service[redborder-vortex]', :delayed unless node['redborder']['leader_configuring']
       end
 
@@ -338,7 +342,7 @@ action :add do
         ignore_failure true
         cookbook 'rb-vortex'
         variables(output_namespace_topic: 'rb_vault_post',
-                  namespaces: namespaces)
+                  namespaces: namespaces, ti_pipeline: ti_pipeline)
         notifies :reload, 'service[redborder-vortex]', :delayed unless node['redborder']['leader_configuring']
       end
     end
@@ -465,13 +469,14 @@ action :add do
       end
 
       template "#{pipelines_dir}/netflow/05_threat_intelligence.conf" do
-        source 'netflow_threat_intelligence.conf.erb'
+        source 'threat_intelligence.conf.erb'
         owner user
         group group
         mode '0644'
         ignore_failure true
         cookbook 'rb-vortex'
-        variables(memcached_servers: memcached_servers, flow_nodes: flow_nodes)
+        variables(memcached_servers: memcached_servers, nodes: flow_nodes, datasource: 'rb_flow',
+                  indicators_mapping: { 'lan_ip' => 'ip', 'wan_ip' => 'ip', 'host' => 'domain' })
         notifies :reload, 'service[redborder-vortex]', :delayed unless node['redborder']['leader_configuring']
       end
 
@@ -541,7 +546,7 @@ action :add do
         ignore_failure true
         cookbook 'rb-vortex'
         variables(output_namespace_topic: 'rb_flow_post',
-                  namespaces: namespaces)
+                  namespaces: namespaces, ti_pipeline: ti_pipeline)
         notifies :reload, 'service[redborder-vortex]', :delayed unless node['redborder']['leader_configuring']
       end
     end
@@ -1108,13 +1113,14 @@ action :add do
       end
 
       template "#{pipelines_dir}/intrusion/07_threat_intelligence.conf" do
-        source 'intrusion_threat_intelligence.conf.erb'
+        source 'threat_intelligence.conf.erb'
         owner user
         group group
         mode '0644'
         ignore_failure true
         cookbook 'rb-vortex'
-        variables(memcached_servers: memcached_servers, ips_nodes: ips_nodes)
+        variables(memcached_servers: memcached_servers, nodes: ips_nodes.values.flatten, datasource: 'rb_event',
+                  indicators_mapping: { 'src' => 'ip', 'dst' => 'ip', 'public_ip' => 'ip', 'sha256' => 'sha2', 'file_hostname' => 'domain' })
         notifies :reload, 'service[redborder-vortex]', :delayed unless node['redborder']['leader_configuring']
       end
 
@@ -1147,7 +1153,7 @@ action :add do
         ignore_failure true
         cookbook 'rb-vortex'
         variables(output_namespace_topic: 'rb_event_post',
-                  namespaces: namespaces)
+                  namespaces: namespaces, ti_pipeline: ti_pipeline)
         notifies :reload, 'service[redborder-vortex]', :delayed unless node['redborder']['leader_configuring']
       end
     end
@@ -1508,6 +1514,18 @@ action :add do
         notifies :reload, 'service[redborder-vortex]', :delayed unless node['redborder']['leader_configuring']
       end
 
+      template "#{pipelines_dir}/mailgw/50_threat_intelligence.conf" do
+        source 'threat_intelligence.conf.erb'
+        owner user
+        group group
+        mode '0644'
+        ignore_failure true
+        cookbook 'rb-vortex'
+        variables(memcached_servers: memcached_servers, nodes: gateway_nodes, datasource: 'rb_malware',
+                  indicators_mapping: { 'hash' => 'sha2', 'url' => 'url', 'src' => 'ip' })
+        notifies :reload, 'service[redborder-vortex]', :delayed unless node['redborder']['leader_configuring']
+      end
+
       # One incident per group of quarantined mails (same mail, sender, file or url)
       if mail_incidents
         template "#{pipelines_dir}/mailgw/98_incident_enrichment.conf" do
@@ -1535,6 +1553,34 @@ action :add do
         ignore_failure true
         cookbook 'rb-vortex'
         variables(output_namespace_topic: 'rb_malware_post',
+                  namespaces: namespaces, ti_pipeline: ti_pipeline)
+        notifies :reload, 'service[redborder-vortex]', :delayed unless node['redborder']['leader_configuring']
+      end
+    end
+
+    # Threat intelligence pipeline: one detection per malicious indicator of
+    # the other pipelines (rb_ti_post, rb_ti datasource)
+    if is_manager
+      %w(00_input 10_detections 20_incident_enrichment).each do |conf|
+        template "#{pipelines_dir}/ti/#{conf}.conf" do
+          source "ti_#{conf}.conf.erb"
+          owner user
+          group group
+          mode '0644'
+          ignore_failure true
+          cookbook 'rb-vortex'
+          notifies :reload, 'service[redborder-vortex]', :delayed unless node['redborder']['leader_configuring']
+        end
+      end
+
+      template "#{pipelines_dir}/ti/99_output.conf" do
+        source 'output_kafka_namespace.conf.erb'
+        owner user
+        group group
+        mode '0644'
+        ignore_failure true
+        cookbook 'rb-vortex'
+        variables(output_namespace_topic: 'rb_ti_post',
                   namespaces: namespaces)
         notifies :reload, 'service[redborder-vortex]', :delayed unless node['redborder']['leader_configuring']
       end

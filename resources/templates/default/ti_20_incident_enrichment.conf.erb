@@ -1,0 +1,15 @@
+# One incident per malicious indicator for the policies that create incidents
+# (ti_incident_priority, set by threat_intelligence from the policy)
+filter {
+  if [ti_incident_priority] and ![incident_uuid] {
+    incident_enrichment {
+      incident_fields => ["ti_value"]
+      source => "Threat Intelligence"
+      incident_priority => "%{ti_incident_priority}"
+      name_template => "Threat intelligence: %{ti_type} %{ti_value}"
+      cache_expiration => 86400
+      field_scores => { "ti_value" => 100 }
+      field_map => { "ti_value" => "ti_value" }
+    }
+  }
+}

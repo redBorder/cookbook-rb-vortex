@@ -5,9 +5,6 @@ cookbook-rb-vortex CHANGELOG
 
   - Miguel Negrón
     - [157aa1e] Merge pull request #7 from redBorder/feature/mail_quarantine_incidents
-  - manegron
-    - [157aa1e] Merge pull request #7 from redBorder/feature/mail_quarantine_incidents
-    - [e1da8c3] Open incidents for the mails quarantined by the mail gateways
 
 ## 2.1.0
 

@@ -131,7 +131,7 @@ action :add do
 
     pipelines = []
     if is_manager
-      pipelines = %w(netflow vault scanner nmsp location mobility meraki apstate radius rbwindow bulkstats redfish monitor intrusion druid-metrics malware ips trap mailgw ti)
+      pipelines = %w(netflow vault scanner nmsp location mobility meraki apstate radius rbwindow bulkstats redfish monitor intrusion druid-metrics malware ips trap mailgw ti cep)
     elsif is_proxy
       pipelines = %w(bulkstats redfish)
     end
@@ -1581,6 +1581,43 @@ action :add do
         ignore_failure true
         cookbook 'rb-vortex'
         variables(output_namespace_topic: 'rb_ti_post',
+                  namespaces: namespaces)
+        notifies :reload, 'service[redborder-vortex]', :delayed unless node['redborder']['leader_configuring']
+      end
+    end
+
+    # Correlation pipeline: the detections of redborder-cep (rb_cep) open incidents in their
+    # namespace and go to rb_cep_post (rb_cep datasource)
+    if is_manager
+      template "#{pipelines_dir}/cep/00_input.conf" do
+        source 'input_kafka.conf.erb'
+        owner user
+        group group
+        mode '0644'
+        ignore_failure true
+        cookbook 'rb-vortex'
+        variables(topics: ['rb_cep'])
+        notifies :reload, 'service[redborder-vortex]', :delayed unless node['redborder']['leader_configuring']
+      end
+
+      template "#{pipelines_dir}/cep/10_incident_enrichment.conf" do
+        source 'cep_10_incident_enrichment.conf.erb'
+        owner user
+        group group
+        mode '0644'
+        ignore_failure true
+        cookbook 'rb-vortex'
+        notifies :reload, 'service[redborder-vortex]', :delayed unless node['redborder']['leader_configuring']
+      end
+
+      template "#{pipelines_dir}/cep/99_output.conf" do
+        source 'output_kafka_namespace.conf.erb'
+        owner user
+        group group
+        mode '0644'
+        ignore_failure true
+        cookbook 'rb-vortex'
+        variables(output_namespace_topic: 'rb_cep_post',
                   namespaces: namespaces)
         notifies :reload, 'service[redborder-vortex]', :delayed unless node['redborder']['leader_configuring']
       end

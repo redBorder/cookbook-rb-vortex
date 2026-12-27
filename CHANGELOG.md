@@ -1,6 +1,13 @@
 cookbook-rb-vortex CHANGELOG
 ===============
 
+## 2.4.0
+
+  - Miguel Negrón
+    - [c977086] Merge pull request #10 from redBorder/feature/cep_pipeline
+  - manegron
+    - [647d478] Add the cep pipeline: incidents of the redborder-cep detections
+
 ## 2.3.1
 
   - Miguel Negrón

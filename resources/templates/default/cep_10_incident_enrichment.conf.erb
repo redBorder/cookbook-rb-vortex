@@ -1,0 +1,32 @@
+# Detections of redborder-cep (topic rb_cep, one per detection of its rules). The detections of
+# one entity (the source, or the sensor for the detections without source) go to one incident in
+# their namespace. The low ones (a port scan alone) only go to the rb_cep datasource.
+filter {
+  if [detection] {
+    if [src] {
+      mutate {
+        add_field => { "cep_entity" => "%{src}" }
+      }
+    } else if [sensor_uuid] {
+      mutate {
+        add_field => { "cep_entity" => "%{sensor_uuid}" }
+      }
+    }
+
+    if [cep_entity] and ![incident_uuid] and [severity] in ["medium", "high", "critical"] {
+      incident_enrichment {
+        incident_fields => ["cep_entity"]
+        source => "Correlation"
+        incident_priority => "%{severity}"
+        name_template => "%{name}: %{cep_entity}"
+        cache_expiration => 86400
+        field_scores => { "cep_entity" => 100 }
+        field_map => { "cep_entity" => "cep_entity" }
+      }
+    }
+
+    mutate {
+      remove_field => ["cep_entity"]
+    }
+  }
+}

@@ -93,6 +93,11 @@
   path.config: "/etc/redborder-vortex/pipelines/ti"
   pipeline.workers: 1
   <% end %>
+  <% if @pipelines.include?("cep-pipeline") %>
+- pipeline.id: cep-pipeline
+  path.config: "/etc/redborder-vortex/pipelines/cep"
+  pipeline.workers: 1
+  <% end %>
   <% end %>
   <% if @is_manager or @is_proxy %>
   <% if @pipelines.include?("bulkstats-pipeline") %>

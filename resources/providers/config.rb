@@ -1522,7 +1522,8 @@ action :add do
         ignore_failure true
         cookbook 'rb-vortex'
         variables(memcached_servers: memcached_servers, nodes: gateway_nodes, datasource: 'rb_malware',
-                  indicators_mapping: { 'hash' => 'sha2', 'url' => 'url', 'src' => 'ip' })
+                  # original_src: the client of the mail relayed by Exchange Online (its header)
+                  indicators_mapping: { 'hash' => 'sha2', 'url' => 'url', 'src' => 'ip', 'original_src' => 'ip' })
         notifies :reload, 'service[redborder-vortex]', :delayed unless node['redborder']['leader_configuring']
       end
 

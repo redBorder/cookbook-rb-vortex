@@ -1,6 +1,13 @@
 cookbook-rb-vortex CHANGELOG
 ===============
 
+## 2.5.0
+
+  - Miguel Negrón
+    - [886fadb] Merge pull request #11 from redBorder/feature/ti_original_src
+  - manegron
+    - [73cdc7b] Check the threat intelligence of the original client of the mails
+
 ## 2.4.0
 
   - Miguel Negrón

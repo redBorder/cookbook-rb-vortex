@@ -1,6 +1,13 @@
 cookbook-rb-vortex CHANGELOG
 ===============
 
+## 2.6.0
+
+  - Miguel Negrón
+    - [59b421c] Merge pull request #12 from redBorder/improvement/#27844_vortex_status_http
+  - manegron
+    - [59b421c] Enable the read-only status endpoint of vortex in the managers
+
 ## 2.5.0
 
   - Miguel Negrón

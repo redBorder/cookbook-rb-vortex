@@ -8,6 +8,10 @@ ipc.socket: "/run/redborder-vortex/redborder-vortex.sock"
 plugins.dir: "/usr/share/redborder-vortex/plugins"
 <% if @is_manager %>
 
+# Read-only status (GET /v1/status) for the monitor of the webui; the
+# firewall opens it only in the zone of the managers (home)
+status.http: "0.0.0.0:8479"
+
 # Redis L2 State Backend & Distributed Lock
 redis.url: "redis://redis.service:<%= @redis_port %>"
 <% if @redis_password %>

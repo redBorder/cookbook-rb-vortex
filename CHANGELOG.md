@@ -1,6 +1,13 @@
 cookbook-rb-vortex CHANGELOG
 ===============
 
+## 2.6.1
+
+  - Miguel Negrón
+    - [c9fb351] Merge pull request #13 from redBorder/improvement/#27985_pin_ci_tools
+  - manegron
+    - [7e21271] Pin the CI tools and restrict the workflow token
+
 ## 2.6.0
 
   - Miguel Negrón
